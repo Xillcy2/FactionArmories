@@ -1,0 +1,8 @@
+{
+  "id": "FactionArmories",
+  "apiVersion": 3,
+  "version": "2.1.0",
+  "gameVersion": ">=0.45.0",
+  "assemblies": ["FactionArmories.dll"],
+  "entry": "FactionArmories.FactionArmoriesMod"
+}

@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+*.user
+FactionArmoriesCheck/plan.tsv
+FactionArmoriesCheck/rolls.tsv
+FactionArmoriesCheck/never.tsv
+FactionArmoriesCheck/report.txt
