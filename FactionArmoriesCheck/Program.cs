@@ -10,6 +10,7 @@ using FactionArmories;
 //            the plan is the same twice; writes plan.tsv
 //   rolls    rolls every changed character N times (default 300) with and without the plan: how often each new piece appears, and that
 //            the character is armed as often as before; writes rolls.tsv
+//   window   the summary window laid out by the game's own code: each tab shows its text and scrolls (add "dump" to list the controls)
 // Exit code = the number of failures.
 string gameDir = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "GameDir")?.Value ?? "";
 AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
@@ -22,6 +23,12 @@ int rolls = args.Select(a => int.TryParse(a, out var n) ? n : 0).FirstOrDefault(
 int failures = 0;
 void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failures++; }
 
+if (args.Contains("window"))
+{
+    WindowCheck.Run(Check, args.Contains("dump"));
+    Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILED");
+    return failures;
+}
 var install = GameInstall.Locate()!;
 var order = LoadOrder.FromInstall(install);
 if (args.FirstOrDefault(a => a.StartsWith("list=")) is { } only)
@@ -61,6 +68,21 @@ var again = Planner.Make(baseDb, install.Root, LoadOrder.FindMods(install));
 Check(string.Join('\n', again.Edits.Select(e => e.Record + e.List + string.Join(',', e.Refs))) == string.Join('\n', plan.Edits.Select(e => e.Record + e.List + string.Join(',', e.Refs))), "same plan twice");
 File.WriteAllLines("plan.tsv", plan.Rows.Select(r => string.Join('\t', r.Role, r.Kind, r.Faction, r.FactionId, r.Holder, r.HolderId, r.Item, r.ItemId, r.Chance)));
 File.WriteAllText("report.txt", Report.Text(plan));
+File.WriteAllText("left.txt", Report.LeftOutText(plan, @"C:\example\gear-list.txt"));
+File.WriteAllText("bymod.txt", Report.ByModText(plan));
+File.WriteAllText("gear-list.txt", Report.FileText(plan, "check"));
+// The list must agree with the plan: every item once, handed out = the plan's items, every left-out piece with a reason the player can read and
+// present in the file, and never a piece people already use.
+var au = plan.Audit;
+Check(au.Items.Select(i => i.Id).Distinct().Count() == au.Items.Count, $"every piece listed once ({au.Items.Count} pieces, {au.Mods.Count} mods, {au.NameOnly.Count} leftovers hidden)");
+Check(au.Items.Where(i => i.Fate == Fate.HandedOut).Select(i => i.Id).ToHashSet().SetEquals(plan.Rows.Select(r => r.ItemId)), "handed out = what the plan handed out");
+var lo = au.Items.Where(i => i.Fate == Fate.LeftOut).ToList();
+Check(lo.All(i => i.Why is not (null or Why.Vanilla)), $"every left-out piece has a reason ({lo.Count})");
+string fileText = File.ReadAllText("gear-list.txt");
+Check(lo.All(i => fileText.Contains($"id {i.Id})")), "every left-out piece is in the text file");
+Check(lo.Count(i => i.Why is Why.Nobody or Why.SameLook && !i.Weapon) == plan.ArmourPool - plan.ArmourPlaced && lo.Count(i => i.Why is Why.Nobody or Why.SameLook && i.Weapon) == plan.WeaponPool - plan.WeaponsPlaced, "'suited nobody' and 'same look' = the summary's leftovers");
+File.WriteAllLines("audit.tsv", plan.Audit.Items.Select(i => string.Join('\t', i.Weapon ? "weapon" : "armour", i.Fate, i.Why, i.Mod, i.Name, i.Id, string.Join(", ", i.Where))));
+File.WriteAllLines("mods.tsv", plan.Audit.Mods.Select(m => string.Join('\t', m.Name, m.Count(Fate.InUse), m.Count(Fate.HandedOut), m.Count(Fate.LeftOut), m.Unseen ? "unseen" : m.Unworn ? "unworn" : "", m.Changes, string.Join(", ", m.AlsoAdds))));
 
 foreach (var id in args.Where(a => a.StartsWith("why=")).Select(a => a[4..]))
 {

@@ -6,3 +6,5 @@ FactionArmoriesCheck/plan.tsv
 FactionArmoriesCheck/rolls.tsv
 FactionArmoriesCheck/never.tsv
 FactionArmoriesCheck/report.txt
+FactionArmoriesCheck/*.tsv
+FactionArmoriesCheck/*.txt

@@ -16,6 +16,10 @@ public sealed class Plan
     public List<PlanEdit> Edits { get; } = [];
     public List<PlanRow> Rows { get; } = [];
     public int ArmourPool, WeaponPool, Factions, FactionsWithArmour, FactionsWithWeapon, ArmourPlaced, WeaponsPlaced;
+    /// <summary>Every piece of gear the mods add and what became of it (the window's Left out and By mod tabs, the text file).</summary>
+    public Audit Audit { get; set; } = new([], [], []);
+    /// <summary>Pieces that passed every check but found nobody: item id to why.</summary>
+    public Dictionary<string, Why> Unplaced { get; } = [];
     public string Summary() =>
         $"{ArmourPlaced} of {ArmourPool} unused armour pieces and {WeaponsPlaced} of {WeaponPool} unused weapons handed out; " +
         $"{FactionsWithArmour} factions got armour of their own and {FactionsWithWeapon} a weapon of their own ({Factions} factions with ordinary people)";
@@ -28,7 +32,7 @@ public sealed class Plan
 /// Scaling: a piece only replaces gear of the same slot and class (light/medium/heavy) that the character already rolls, and costs at most
 /// twice as much; a weapon only joins weapons of its own kind. Quality still comes from the character's own armour grade and weapon makers.
 /// </summary>
-public static class Planner
+public static partial class Planner
 {
     static readonly string[] Core = ["gamedata.base", "Newwworld.mod", "Dialogue.mod", "rebirth.mod"];
     /// Class kits and gear for another world: never handed to the factions of the Kenshi map.
@@ -53,6 +57,7 @@ public static class Planner
         public Dictionary<string, List<GameRecord>> Groups = [];
         public HashSet<string> Neutral = [NoFaction];
         public string Root = "";
+        public required IReadOnlyDictionary<string, string> ModFiles;
         public Dictionary<string, string> ModDirs = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, bool> AssetCache = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -81,7 +86,7 @@ public static class Planner
     /// missing is never handed out.</summary>
     public static Plan Make(GameDatabase db, string installRoot, IReadOnlyDictionary<string, string> modFiles, Func<string, bool>? fileExists = null)
     {
-        var x = new Ctx { Db = db, FileExists = fileExists ?? File.Exists, Root = installRoot };
+        var x = new Ctx { Db = db, FileExists = fileExists ?? File.Exists, Root = installRoot, ModFiles = modFiles };
         foreach (var (name, file) in modFiles) x.ModDirs[name] = Path.GetDirectoryName(file) ?? "";
         foreach (var r in db.Records.Values)
         {
@@ -98,6 +103,7 @@ public static class Planner
         Armour(x, plan);
         Weapons(x, plan);
         plan.Factions = x.Groups.Keys.Count(g => !x.Neutral.Contains(g));
+        plan.Audit = MakeAudit(x, plan);
         return plan;
     }
 
@@ -176,19 +182,42 @@ public static class Planner
 
     // ---------------------------------------------------------------- armour
 
-    static bool ValidArmour(Ctx x, GameRecord a)
+    static bool ValidArmour(Ctx x, GameRecord a) => WhyNotArmour(x, a) is null;
+
+    /// <summary>Why this armour can never be handed out, or null when it can. The one owner of these rules: the plan and the player's list both read it.</summary>
+    static Why? WhyNotArmour(Ctx x, GameRecord a)
     {
-        if (IsExcluded(a) || IsCore(a)) return false;
-        if (Slot(a) is not (3 or 5 or 6 or 8 or 9) || Tier(a) is < 0 or > 3 || Price(a) is <= 0 or > 5000) return false;
-        if (BadArmour.IsMatch(a.BaseName) || a.GetBool("is locked")) return false;
-        if (!Refs(a, "material").Any() || (a.GetPath("mesh").Length == 0 && Slot(a) != 8)) return false;
-        if (!Asset(x, a.GetPath("mesh")) || !Asset(x, a.GetPath("mesh female"))) return false;
+        if (IsCore(a)) return Why.Vanilla;
+        if (IsExcluded(a)) return Why.OtherWorld;
+        if (Slot(a) == 14) return Why.Belt;
+        if (Slot(a) is not (3 or 5 or 6 or 8 or 9)) return Why.Slot;
+        if (Tier(a) is < 0 or > 3) return Why.Slot;
+        if (BadArmour.IsMatch(a.BaseName)) return Why.Name;
+        if (a.GetBool("is locked")) return Why.Locked;
+        if (Price(a) <= 0) return Why.Free;
+        if (Price(a) > 5000) return Why.Dear;
+        if (!Refs(a, "material").Any()) return Why.NoTexture;
+        if (a.GetPath("mesh").Length == 0 && Slot(a) != 8) return Why.NoModel;
+        if (!Asset(x, a.GetPath("mesh")) || !Asset(x, a.GetPath("mesh female"))) return Why.NoModel;
         foreach (var m in Refs(a, "material").Concat(Refs(a, "material female")))
         {
-            if (x.Db.Find(m) is not { } mat || mat.GetPath("texture map").Length == 0) return false;
-            foreach (var p in mat.Filenames.Values) if (!Asset(x, p)) return false;
+            if (x.Db.Find(m) is not { } mat || mat.GetPath("texture map").Length == 0) return Why.NoTexture;
+            foreach (var p in mat.Filenames.Values) if (!Asset(x, p)) return Why.NoTexture;
         }
-        return true;
+        return null;
+    }
+
+    /// <summary>Why this weapon can never be handed out, or null when it can.</summary>
+    static Why? WhyNotWeapon(Ctx x, GameRecord w)
+    {
+        if (IsCore(w)) return Why.Vanilla;
+        if (IsExcluded(w)) return Why.OtherWorld;
+        if (!Melee.Contains(Cat(w))) return Why.NotMelee;
+        if (BadWeapon.IsMatch(w.BaseName)) return Why.Name;
+        if (Price(w) <= 0) return Why.Free;
+        if (Price(w) > 5000) return Why.Dear;
+        var meshes = new[] { "mesh", "bare sword", "sheath" }.Select(k => w.GetPath(k)).Where(p => p.Length > 0).ToList();
+        return meshes.Count > 0 && meshes.All(p => Asset(x, p)) ? null : Why.NoModel;
     }
 
     static bool FitsArmour(Ctx x, GameRecord a, GameRecord c, string g)
@@ -342,6 +371,8 @@ public static class Planner
             plan.Rows.Add(new("shop", "armour", x.F[g].BaseName, g, shop.BaseName, shop.StringId, a.BaseName, a.StringId, ShopChance));
         }
         foreach (var (k, refs) in patch) plan.Edits.Add(new(k, "clothing", refs));
+        foreach (var a in pool)
+            if (!allocated.Contains(a)) plan.Unplaced[a.StringId] = matched.TryGetValue(Visual(a), out var twin) && twin.A != a && allocated.Contains(twin.A) ? Why.SameLook : Why.Nobody;
         plan.ArmourPlaced = allocated.Count;
         plan.FactionsWithArmour = plan.Rows.Where(r => r.Kind == "armour" && r.Role == "signature").Select(r => r.Faction).Distinct().Count();
     }
@@ -356,13 +387,7 @@ public static class Planner
         var carried = spawn.SelectMany(k => Refs(x.C[k], "weapons")).ToHashSet();
         var uniqueCarried = x.C.Values.Where(c => c.GetBool("unique")).SelectMany(c => Refs(c, "weapons")).ToHashSet();
         var sold = x.V.Values.Where(v => x.Vendors.ContainsKey(v.StringId)).SelectMany(v => Refs(v, "weapons")).ToHashSet();
-        bool Valid(GameRecord w)
-        {
-            if (IsCore(w) || IsExcluded(w) || carried.Contains(w.StringId) || uniqueCarried.Contains(w.StringId)) return false;
-            if (!Melee.Contains(Cat(w)) || Price(w) is <= 0 or > 5000 || BadWeapon.IsMatch(w.BaseName)) return false;
-            var meshes = new[] { "mesh", "bare sword", "sheath" }.Select(k => w.GetPath(k)).Where(p => p.Length > 0).ToList();
-            return meshes.Count > 0 && meshes.All(p => Asset(x, p));
-        }
+        bool Valid(GameRecord w) => !carried.Contains(w.StringId) && !uniqueCarried.Contains(w.StringId) && WhyNotWeapon(x, w) is null;
         var pool = x.W.Values.Where(Valid).OrderBy(w => w.StringId, StringComparer.Ordinal).ToList();
         plan.WeaponPool = pool.Count;
         bool Fits(GameRecord w, GameRecord c, string g)
@@ -508,6 +533,7 @@ public static class Planner
         }
         foreach (var (k, refs) in patch) plan.Edits.Add(new(k, "weapons", refs));
         foreach (var (k, refs) in shops) plan.Edits.Add(new(k, "weapons", refs));
+        foreach (var w in pool) if (!allocated.Contains(w)) plan.Unplaced[w.StringId] = Why.Nobody;
         plan.WeaponsPlaced = allocated.Count;
         plan.FactionsWithWeapon = plan.Rows.Where(r => r.Kind == "weapon" && r.Role == "signature").Select(r => r.Faction).Distinct().Count();
     }

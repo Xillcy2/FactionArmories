@@ -1,7 +1,18 @@
 [h1]Faction Armories & Armor Variety[/h1]
 Your mod list is full of armour and weapons that nobody in the world ever wears. This mod finds them and hands them out.
 
-Every time the game loads, Faction Armories looks at the armour and melee weapons your mods add, and picks out the ones no ordinary NPC wears or carries and no shop sells. Then it gives them out, using whatever mods [b]you[/b] have installed. It works with any mod list.
+Every time the game loads, Faction Armories looks at the armour and melee weapons your mods add, and picks out the ones no ordinary NPC wears or carries. Then it gives them out, using whatever mods [b]you[/b] have installed. It works with any mod list.
+
+[h2]With and without this mod[/h2]
+[table]
+[tr][th][/th][th]Without[/th][th]With Faction Armories[/th][/tr]
+[tr][td]Armour and weapons from your mods[/td][td]Many pieces are never worn by anyone: you hardly ever see them.[/td][td]Found at load and handed out to factions, wanderers and traders.[/td][/tr]
+[tr][td]Factions[/td][td]Every faction wears the same gear it always did, mod list or not.[/td][td]Each faction gets armour of its own (a matching set where one exists) and often a weapon of its own, fitted to its kind of armour and its price range.[/td][/tr]
+[tr][td]Wanderers[/td][td]Drifters, vagrants and wandering adventurers wear the usual few outfits.[/td][td]The leftover pieces go to them, so the road shows a much wider mix of armour and weapons.[/td][/tr]
+[tr][td]Shops[/td][td]A faction's armour and weapon traders sell their usual stock.[/td][td]They also stock that faction's new gear.[/td][/tr]
+[tr][td]Old looks[/td][td]-[/td][td]Still common: new pieces are added to what people can roll (about 1 in 5 for a faction's own armour), nothing is taken away.[/td][/tr]
+[tr][td]Your save[/td][td]-[/td][td]Not changed. Only newly spawned and respawning people get the new choices, and the mod can be removed mid-game.[/td][/tr]
+[/table]
 
 [h2]What it does[/h2]
 [list]
@@ -10,21 +21,26 @@ Every time the game loads, Faction Armories looks at the armour and melee weapon
 [*][b]Wanderers:[/b] what is left over goes to drifters, vagrants, wandering adventurers and other people with no faction, so walking the world you meet a much wider mix of armour and weapons.
 [*][b]Shops:[/b] a faction's armour and weapon traders stock its new gear.
 [*][b]Summary window:[/b] the first time you play, a window shows what was found in your mods and who got what, faction by faction, so you know it worked. It shows again only when your mods' gear changes; Esc > Settings > Mods > FactionArmories > Summary opens it any time.
+[*][b]What was left out, and why:[/b] the window's [b]Left out[/b] tab lists the gear that was not handed out, by reason (belt items, missing models or textures, special items, and so on). The [b]By mod[/b] tab shows how much of each mod's gear is used, with the mods whose gear no NPC uses first. The whole list is also saved as a text file; the Left out tab shows where.
 [/list]
 
 Nothing is taken away. People still wear what they wore before; the new pieces are added to what they can roll, with a modest chance (about 1 in 5 for a faction's own armour, less for wanderers), so the old looks stay common. Nobody ends up armed less often: a weapon only goes where it fits on the hip or the back.
 
-On a 790-mod list it handed out 152 of 163 unused armour pieces and 64 of 65 unused weapons: 123 factions got armour of their own and 63 a weapon of their own. With only three armour and weapon mods it still dressed 37 factions. The pictures show NPCs as they spawn with this mod on.
+On a 790-mod list it handed out 132 of 143 unused armour pieces and 64 of 65 unused weapons: 117 factions got armour of their own and 63 a weapon of their own. With only three armour and weapon mods it still dressed 37 factions. The pictures show NPCs as they spawn with this mod on.
 
 [h2]Good to know[/h2]
 [list]
+[*]Trimming your mod list? The By mod tab helps, but unused gear alone is not a reason to remove a mod: it may add other things, and saves and other mods can depend on it.
 [*]It changes game data at load, not your save. People already spawned keep their gear; new and respawning people get the new choices. Safe to add or remove mid-game.
 [*]The same mod list always gives the same result, so a faction keeps its armour from one session to the next.
 [*]Skipped on purpose: unique characters, start squads, slaves, locked items, broken items (missing meshes or textures), and joke, test or debug items. RPG Classes and Fallout 4 equipment mods are left alone.
-[*]It takes about one second at load. The game log says what was handed out.
+[*]It takes about three seconds at load on a 790-mod list, less on a small one. The game log says what was handed out.
 [/list]
 
 [h2]Requirements[/h2]
-Needs the newest Meitou (built and tested on 0.45.0). Code mods go last in the mod list; Meitou asks once whether to trust it.
+Needs the newest Meitou (built and tested on 0.47.0). Code mods go last in the mod list; Meitou asks once whether to trust it.
 
 This replaces the earlier [b]Nameless Encounters[/b] data mod on this page. You can disable Nameless Encounters.mod, and Samurai of the Nameless is no longer required (if you have it, its armour is handed out like any other).
+
+[h2]Source[/h2]
+The C# source is on GitHub: [url=https://github.com/Xillcy2/FactionArmories]github.com/Xillcy2/FactionArmories[/url]
